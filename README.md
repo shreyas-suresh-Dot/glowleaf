@@ -35,6 +35,9 @@ INV-004 | ESCALATED | -
 ## AI
 Creator replies are read by Gemini (`GEMINI_API_KEY` environment variable). If the key is missing or the call fails, a rule-based reader takes over so the app keeps working. The AI only reads replies; all fee decisions are fixed code in `lib/engine.ts`.
 
+## Project layout
+All source files sit at the top level of the repo (GitHub web uploads stay flat). `organize.mjs` runs before every build, dev or test command and copies them into the folders Next.js expects: `app/` (page, layout, styles, API routes) and `lib/` (parser, negotiation engine, reply classifier).
+
 ## Run locally
 ```
 npm install

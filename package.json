@@ -3,10 +3,10 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
+    "dev": "node organize.mjs && next dev",
+    "build": "node organize.mjs && next build",
     "start": "next start",
-    "test": "node --experimental-strip-types scripts/test-engine.ts"
+    "test": "node organize.mjs && node --experimental-strip-types scripts/test-engine.ts"
   },
   "dependencies": {
     "exceljs": "4.4.0",
