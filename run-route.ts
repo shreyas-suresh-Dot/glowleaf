@@ -13,7 +13,7 @@ function reject(message: string, status = 400) {
   return NextResponse.json({
     ok: false, stage: 'rejected', clock: 0,
     errors: [{ sheet: '-', row: null, field: 'file', message }],
-    warnings: [], threads: [], manager_emails: [], outbox: [], summary_text: null, counts: {}, creator_emails_sent: 0,
+    warnings: [], row_checks: [], threads: [], manager_emails: [], outbox: [], summary_text: null, counts: {}, creator_emails_sent: 0,
     classifier: classifierMode(),
   }, { status });
 }

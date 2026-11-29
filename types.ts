@@ -12,8 +12,10 @@ export type Invitation = {
   post_deadline: string; manager_email: string; row: number; sheetReplies: SheetReply[];
 };
 
+export type RowCheck = { sheet: string; row: number; label: string; ok: boolean; problems: string[] };
+
 export type ParsedRoster = {
-  ok: boolean; errors: Issue[]; warnings: Issue[];
+  ok: boolean; errors: Issue[]; warnings: Issue[]; rowChecks: RowCheck[];
   creators: Creator[]; invitations: Invitation[]; managerEmails: string[];
 };
 
@@ -65,6 +67,7 @@ export type RunResult = {
   clock: number;
   errors: Issue[];
   warnings: Issue[];
+  row_checks: RowCheck[];
   threads: ThreadResult[];
   manager_emails: Email[];
   outbox: Email[];

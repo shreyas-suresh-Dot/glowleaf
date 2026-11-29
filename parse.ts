@@ -1,7 +1,7 @@
 // Reads the Glowleaf roster workbook and validates it.
 // If anything is wrong, the run is blocked and nothing goes to creators.
 import ExcelJS from 'exceljs';
-import type { Creator, Invitation, Issue, ParsedRoster, SheetReply } from './types.ts';
+import type { Creator, Invitation, Issue, ParsedRoster, RowCheck, SheetReply } from './types.ts';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -146,7 +146,14 @@ export async function parseRoster(buf: Buffer | ArrayBuffer, filename = 'upload.
   const creators: Creator[] = [];
   const invitations: Invitation[] = [];
   const managerEmails = new Set<string>();
-  const done = () => ({ ok: errors.length === 0, errors, warnings, creators, invitations, managerEmails: [...managerEmails] });
+  const seenRows: { sheet: string; row: number; label: string }[] = [];
+  const done = (): ParsedRoster => {
+    const rowChecks: RowCheck[] = seenRows.map((r) => {
+      const problems = errors.filter((e) => e.sheet === r.sheet && e.row === r.row).map((e) => e.message);
+      return { ...r, ok: problems.length === 0, problems };
+    });
+    return { ok: errors.length === 0, errors, warnings, rowChecks, creators, invitations, managerEmails: [...managerEmails] };
+  };
 
   if (!/\.xlsx$/i.test(filename)) {
     errors.push({ sheet: '-', row: null, field: 'file', message: `"${filename}" is not an Excel .xlsx file. Upload the roster using the Glowleaf template (.xlsx).` });
@@ -180,6 +187,7 @@ export async function parseRoster(buf: Buffer | ArrayBuffer, filename = 'upload.
         const std = parseMoney(values.standard_fee);
         const max = parseMoney(values.max_fee);
         const label = id || `row ${rowNum}`;
+        seenRows.push({ sheet: 'Creators', row: rowNum, label: id ? `${id}${name ? ` (${name})` : ''}` : name || '(no ID)' });
         let bad = false;
         const err = (field: string, message: string) => { errors.push({ sheet: 'Creators', row: rowNum, field, message }); bad = true; };
         if (!id) err('creator_id', 'Creator has no ID.');
@@ -217,6 +225,7 @@ export async function parseRoster(buf: Buffer | ArrayBuffer, filename = 'upload.
         const deadline = parseDate(values.post_deadline);
         const mgr = cellText(values.manager_email).toLowerCase();
         const label = inviteId || `row ${rowNum}`;
+        seenRows.push({ sheet: 'Invitations', row: rowNum, label: inviteId ? `${inviteId}${creatorId ? ` → ${creatorId}` : ''}` : '(no invite ID)' });
         let bad = false;
         const err = (field: string, message: string) => { errors.push({ sheet: 'Invitations', row: rowNum, field, message }); bad = true; };
         if (!inviteId) err('invite_id', 'Invitation has no invite ID.');

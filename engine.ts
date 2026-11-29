@@ -157,8 +157,10 @@ export function summaryLine(t: ThreadResult): string {
 
 export function errorReport(roster: ParsedRoster): string {
   const lines = roster.errors.map((e) => `- ${e.sheet}${e.row ? ` (row ${e.row})` : ''}: ${e.message}`);
+  const okRows = roster.rowChecks.filter((r) => r.ok).map((r) => `- ${r.sheet} (row ${r.row}): ${r.label}`);
   return `The roster upload could not be processed, so no emails were sent to any creator.\n\n` +
     `Problems found (${roster.errors.length}):\n${lines.join('\n')}\n\n` +
+    (okRows.length ? `Rows with no problems (${okRows.length}):\n${okRows.join('\n')}\n\n` : '') +
     `Please fix these in the Excel file and upload it again.`;
 }
 
@@ -169,7 +171,7 @@ export async function runCampaign(roster: ParsedRoster, opts: { clock: number; r
     const body = errorReport(roster);
     const manager_emails = (roster.managerEmails.length ? roster.managerEmails : []).map((to) =>
       mkEmail({ at: 0, from: BRAND_FROM, to, subject: `Roster upload rejected: ${roster.errors.length} problem${roster.errors.length === 1 ? '' : 's'} found, nothing sent`, body, invite_id: null, kind: 'upload_error', direction: 'out' }));
-    return { ok: false, stage: 'rejected', clock, errors: roster.errors, warnings: roster.warnings, threads: [], manager_emails, outbox: manager_emails, summary_text: null, counts: {}, creator_emails_sent: 0, classifier: classifierMode() };
+    return { ok: false, stage: 'rejected', clock, errors: roster.errors, warnings: roster.warnings, row_checks: roster.rowChecks, threads: [], manager_emails, outbox: manager_emails, summary_text: null, counts: {}, creator_emails_sent: 0, classifier: classifierMode() };
   }
 
   const byId = new Map(roster.creators.map((c) => [c.creator_id, c]));
@@ -206,7 +208,7 @@ export async function runCampaign(roster: ParsedRoster, opts: { clock: number; r
   threads.forEach((t) => { counts[t.status] += 1; });
   const outbox = [...threads.flatMap((t) => t.emails.filter((e) => e.direction === 'out')), ...manager_emails].sort((a, b) => a.at - b.at);
   return {
-    ok: true, stage: complete ? 'complete' : 'in_progress', clock, errors: [], warnings: roster.warnings, threads, manager_emails, outbox,
+    ok: true, stage: complete ? 'complete' : 'in_progress', clock, errors: [], warnings: roster.warnings, row_checks: roster.rowChecks, threads, manager_emails, outbox,
     summary_text, counts, creator_emails_sent: threads.reduce((n, t) => n + t.emails.filter((e) => e.direction === 'out').length, 0), classifier: classifierMode(),
   };
 }

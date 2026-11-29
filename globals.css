@@ -59,6 +59,7 @@ button, input, textarea { font: inherit; color: inherit; }
 .drop.drag { border-color: var(--leaf); background: color-mix(in srgb, var(--leaf) 7%, var(--surface)); }
 .drop-title { font-family: 'Bricolage Grotesque', sans-serif; font-size: 1.5rem; font-weight: 500; margin: 0; word-break: break-all; }
 .drop-sub { margin: 0 0 14px; color: var(--muted); }
+.drop-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 
 .options { display: flex; flex-direction: column; gap: 12px; }
 fieldset { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
@@ -156,3 +157,19 @@ pre { white-space: pre-wrap; word-wrap: break-word; font-family: inherit; margin
   .intro { padding-top: 32px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+.banner.demo { background: color-mix(in srgb, var(--leaf) 12%, var(--surface)); border: 1px solid var(--leaf); }
+.banner.demo a { color: var(--leaf); font-weight: 600; }
+.tally { margin: 6px 0 4px; }
+.check-wrap { overflow-x: auto; background: var(--surface); border-radius: 12px; }
+table.checks td, table.checks th { padding: 10px 12px; }
+table.checks tbody tr { cursor: default; }
+table.checks tbody tr:hover { background: transparent; }
+table.checks tr.badrow td { background: color-mix(in srgb, var(--declined) 6%, transparent); }
+.rn { font-variant-numeric: tabular-nums; color: var(--muted); width: 3.5rem; }
+.okmark { color: var(--confirmed); font-weight: 600; white-space: nowrap; }
+.badmark { color: var(--declined); font-weight: 600; white-space: nowrap; }
+.probs { margin: 4px 0 0; padding-left: 18px; font-size: .92rem; }
+.allgood { color: var(--confirmed); font-weight: 600; margin: -8px 0 16px; }
+.err-group .probs { display: block; padding-left: 18px; }
+.err-group .probs li { background: none; padding: 1px 0; border-radius: 0; list-style: disc; }

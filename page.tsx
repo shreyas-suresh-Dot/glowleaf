@@ -4,7 +4,8 @@ import { useMemo, useRef, useState } from 'react';
 type Issue = { sheet: string; row: number | null; field: string; message: string };
 type Email = { id: string; at: number; from: string; to: string; subject: string; body: string; invite_id: string | null; kind: string; direction: 'in' | 'out' };
 type Thread = { invite_id: string; creator_id: string; creator_name: string; creator_email: string; campaign: string; status: string; final_fee: number | null; reason: string; standard_fee: number; max_fee: number; current_offer: number; emails: Email[]; log: string[] };
-type Result = { ok: boolean; stage: 'rejected' | 'in_progress' | 'complete'; clock: number; errors: Issue[]; warnings: Issue[]; threads: Thread[]; manager_emails: Email[]; outbox: Email[]; summary_text: string | null; counts: Record<string, number>; creator_emails_sent: number; classifier: string };
+type RowCheck = { sheet: string; row: number; label: string; ok: boolean; problems: string[] };
+type Result = { ok: boolean; stage: 'rejected' | 'in_progress' | 'complete'; clock: number; errors: Issue[]; warnings: Issue[]; row_checks?: RowCheck[]; threads: Thread[]; manager_emails: Email[]; outbox: Email[]; summary_text: string | null; counts: Record<string, number>; creator_emails_sent: number; classifier: string };
 type Replies = Record<string, { text: string; at: number }[]>;
 
 const STATUS_LABEL: Record<string, string> = { CONFIRMED: 'Confirmed', DECLINED: 'Declined', NO_RESPONSE: 'No response', ESCALATED: 'Escalated', AWAITING_REPLY: 'Awaiting reply' };
@@ -23,6 +24,7 @@ export default function Home() {
   const [open, setOpen] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
   const [drag, setDrag] = useState(false);
+  const [demo, setDemo] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
   async function run(f: File, m: 'auto' | 'interactive', c: number, r: Replies) {
@@ -43,11 +45,25 @@ export default function Home() {
     }
   }
 
-  function start(f: File | null) {
+  function start(f: File | null, isDemo = false) {
     if (!f) return;
+    setDemo(isDemo);
     setFile(f); setReplies({}); setOpen(null); setDraft('');
     const c = 0; setClock(c);
     run(f, mode, c, {});
+  }
+
+  async function loadDemo() {
+    setBusy(true); setNetError(null);
+    try {
+      const res = await fetch('/api/template?demo=1', { cache: 'no-store' });
+      if (!res.ok) throw new Error();
+      const blob = await res.blob();
+      start(new File([blob], 'Glowleaf_Demo_Roster.xlsx', { type: blob.type }), true);
+    } catch {
+      setBusy(false);
+      setNetError('The demo data could not be loaded. Please try again.');
+    }
   }
 
   function advance(to: number) {
@@ -70,11 +86,14 @@ export default function Home() {
   const errorEmail = (result?.manager_emails || []).find((e) => e.kind === 'upload_error');
   const interactive = mode === 'interactive' && result?.ok;
 
-  const grouped = useMemo(() => {
-    const g: Record<string, Issue[]> = {};
-    (result?.errors || []).forEach((e) => { (g[e.sheet] ||= []).push(e); });
+  const fileIssues = (result?.errors || []).filter((e) => e.row === null);
+  const checks = result?.row_checks || [];
+  const bySheet = useMemo(() => {
+    const g: Record<string, RowCheck[]> = {};
+    checks.forEach((r) => { (g[r.sheet] ||= []).push(r); });
     return g;
-  }, [result]);
+  }, [checks]);
+  const okRows = checks.filter((r) => r.ok).length;
 
   return (
     <main className="page">
@@ -101,7 +120,10 @@ export default function Home() {
           <input ref={inputRef} id="file" name="file" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" className="sr" onChange={(e) => { start(e.target.files?.[0] || null); e.target.value = ''; }} />
           <p className="drop-title">{file ? file.name : 'Drop the roster here'}</p>
           <p className="drop-sub">Excel (.xlsx) with a Creators sheet and an Invitations sheet</p>
-          <button className="btn primary" onClick={() => inputRef.current?.click()} disabled={busy}>{busy ? 'Processing…' : file ? 'Upload another roster' : 'Choose roster file'}</button>
+          <div className="drop-actions">
+            <button className="btn primary" onClick={() => inputRef.current?.click()} disabled={busy}>{busy ? 'Processing…' : file ? 'Upload another roster' : 'Choose roster file'}</button>
+            <button className="btn" id="demo-button" onClick={loadDemo} disabled={busy}>Try it with demo data</button>
+          </div>
         </div>
         <div className="options">
           <fieldset>
@@ -122,14 +144,42 @@ export default function Home() {
 
       {netError && <div className="banner bad" role="alert">{netError}</div>}
 
+      {demo && result && (
+        <div className="banner demo" role="status" id="demo-loaded">
+          <b>Demo data loaded.</b> 8 sample creators with replies that cover every outcome: confirmed, negotiated, escalated, declined, opted out and no response. <a href="/api/template?demo=1">Download the demo file</a> to see what was uploaded.
+        </div>
+      )}
+
       {result && !result.ok && (
         <section className="rejected" role="alert" id="validation-errors">
           <h2>This roster can’t be sent</h2>
           <p className="lead">{result.errors.length} problem{result.errors.length === 1 ? '' : 's'} found. <b>No emails went to any creator.</b> Fix these in the Excel file and upload it again.</p>
-          {Object.entries(grouped).map(([sheet, list]) => (
+          {fileIssues.length > 0 && (
+            <div className="err-group">
+              <h3>File problems</h3>
+              <ul>{fileIssues.map((e, i) => <li key={i} data-field={e.field}>{e.sheet !== '-' ? <span className="row">{e.sheet}</span> : null}{e.message}</li>)}</ul>
+            </div>
+          )}
+          {checks.length > 0 && <p className="tally"><b>{okRows}</b> of {checks.length} rows are correct, <b>{checks.length - okRows}</b> have problems.</p>}
+          {Object.entries(bySheet).map(([sheet, rows]) => (
             <div key={sheet} className="err-group">
-              <h3>{sheet === '-' ? 'File' : `${sheet} sheet`}</h3>
-              <ul>{list.map((e, i) => <li key={i} data-field={e.field}>{e.row ? <span className="row">Row {e.row}</span> : null}{e.message}</li>)}</ul>
+              <h3>{sheet} sheet</h3>
+              <div className="check-wrap">
+                <table className="checks">
+                  <thead><tr><th>Row</th><th>Entry</th><th>Result</th></tr></thead>
+                  <tbody>
+                    {rows.map((r) => (
+                      <tr key={r.row} className={r.ok ? 'good' : 'badrow'} data-ok={r.ok ? 'true' : 'false'}>
+                        <td className="rn">{r.row}</td>
+                        <td>{r.label}</td>
+                        <td>{r.ok ? <span className="okmark">✓ Correct</span> : (
+                          <><span className="badmark">✗ {r.problems.length} problem{r.problems.length === 1 ? '' : 's'}</span><ul className="probs">{r.problems.map((p, i) => <li key={i}>{p}</li>)}</ul></>
+                        )}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
           ))}
           {errorEmail ? (
@@ -146,6 +196,7 @@ export default function Home() {
             <div className="status-head">
               <h2>{result.stage === 'complete' ? 'Every invitation is accounted for' : 'Outreach in progress'}</h2>
               <p>{threads.length} invitation{threads.length === 1 ? '' : 's'}, {result.creator_emails_sent} email{result.creator_emails_sent === 1 ? '' : 's'} sent to creators, clock at {clockLabel(result.clock)}</p>
+              {checks.length > 0 && <p className="allgood" id="file-check">✓ File check passed: all {checks.length} rows are correct.</p>}
             </div>
             <div className="strip" role="img" aria-label={ORDER.filter((s) => result.counts[s]).map((s) => `${result.counts[s]} ${STATUS_LABEL[s]}`).join(', ')}>
               {[...threads].sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status)).map((t) => (
