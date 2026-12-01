@@ -25,6 +25,7 @@ export default function Home() {
   const [draft, setDraft] = useState('');
   const [drag, setDrag] = useState(false);
   const [demo, setDemo] = useState(false);
+  const [practice, setPractice] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const liveInputRef = useRef<HTMLInputElement>(null);
   const [liveInfo, setLiveInfo] = useState<{ configured: boolean; gmail: string | null } | null>(null);
@@ -114,6 +115,18 @@ export default function Home() {
     }
   }
 
+  function togglePractice(on: boolean) {
+    setPractice(on); setMode("auto"); setResult(null); setFile(null); setDemo(false); setLiveNote(null); setNetError(null);
+  }
+
+  // Real emails are the default; the practice run is only used when it is switched on.
+  function handleFile(f: File | null) {
+    if (!f) return;
+    if (practice) return start(f);
+    if (!liveInfo?.gmail) { setLiveNote("Connect Gmail first, so the emails can be sent."); return; }
+    startLive(f);
+  }
+
   function advance(to: number) {
     if (!file) return;
     setClock(to);
@@ -163,54 +176,52 @@ export default function Home() {
           className={`drop ${drag ? 'drag' : ''}`}
           onDragOver={(e) => { e.preventDefault(); setDrag(true); }}
           onDragLeave={() => setDrag(false)}
-          onDrop={(e) => { e.preventDefault(); setDrag(false); start(e.dataTransfer.files?.[0] || null); }}
+          onDrop={(e) => { e.preventDefault(); setDrag(false); handleFile(e.dataTransfer.files?.[0] || null); }}
         >
-          <input ref={inputRef} id="file" name="file" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" className="sr" onChange={(e) => { start(e.target.files?.[0] || null); e.target.value = ''; }} />
-          <p className="drop-title">{file ? file.name : 'Drop the roster here'}</p>
+          <input ref={inputRef} id="file" name="file" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" className="sr" onChange={(e) => { handleFile(e.target.files?.[0] || null); e.target.value = ''; }} />
+          <p className="drop-title">{file && practice ? file.name : 'Drop the roster here'}</p>
           <p className="drop-sub">Excel (.xlsx) with a Creators sheet and an Invitations sheet</p>
-          <div className="drop-actions">
-            <button className="btn primary" onClick={() => inputRef.current?.click()} disabled={busy}>{busy ? 'Processing…' : file ? 'Upload another roster' : 'Choose roster file'}</button>
-            <button className="btn" id="demo-button" onClick={loadDemo} disabled={busy}>Try it with demo data</button>
-          </div>
-        </div>
-        <div className="options">
-          <fieldset>
-            <legend>How should this run go?</legend>
-            <label className={mode === 'auto' ? 'on' : ''}>
-              <input type="radio" name="mode" checked={mode === 'auto'} onChange={() => setMode('auto')} />
-              <span><b>Full run</b>Runs the whole two-hour window at once, using any replies in the sheet, and sends the summary.</span>
-            </label>
-            <label className={mode === 'interactive' ? 'on' : ''}>
-              <input type="radio" name="mode" checked={mode === 'interactive'} onChange={() => setMode('interactive')} />
-              <span><b>Step through</b>Type creator replies yourself and move the clock forward hour by hour.</span>
-            </label>
-          </fieldset>
-          <a className="template" href="/api/template">Download the roster template</a>
-          {file && <button className="btn ghost" disabled={busy} onClick={() => start(file)}>Run this file again</button>}
-        </div>
-      </section>
-
-      <section className="upload" id="live-email">
-        <div className="options">
-          <fieldset>
-            <legend>Send real emails</legend>
-            <p style={{ margin: '0 0 10px' }}>
-              {!liveInfo ? 'Checking…' : !liveInfo.configured ? 'Live email is not set up on this server yet (Google and database keys missing). The simulated run above still works.'
-                : liveInfo.gmail ? <>Emails go out from <b>{liveInfo.gmail}</b>. Creator replies are read from that inbox and answered automatically.</>
-                : 'Connect the Gmail account that will send invitations and receive creator replies.'}
+          {!practice && (
+            <p className="drop-sub" id="live-status">
+              {!liveInfo ? 'Checking email connection…'
+                : !liveInfo.configured ? 'Email sending is not set up on this server yet. Use the practice run below.'
+                : liveInfo.gmail ? <>Real emails will be sent to the creators in the file from <b>{liveInfo.gmail}</b>, and their replies are handled automatically.</>
+                : 'Connect the Gmail account that will send the invitations and receive creator replies.'}
             </p>
-            <div className="drop-actions">
-              {liveInfo?.configured && <a className="btn" href="/api/auth/login">{liveInfo.gmail ? 'Reconnect Gmail' : 'Connect Gmail'}</a>}
-              {liveInfo?.gmail && (
-                <>
-                  <input ref={liveInputRef} type="file" accept=".xlsx" className="sr" onChange={(e) => { startLive(e.target.files?.[0] || null); e.target.value = ''; }} />
-                  <button className="btn primary" disabled={busy} onClick={() => liveInputRef.current?.click()}>{busy ? 'Sending…' : 'Upload roster and email creators'}</button>
-                </>
-              )}
-            </div>
-            {liveMeta && <p style={{ margin: '10px 0 0' }}>Live run: T+{liveMeta.elapsed_hours.toFixed(2)}h of 2h · {liveMeta.sent_count} email{liveMeta.sent_count === 1 ? '' : 's'} sent{liveMeta.time_scale !== 1 ? ` · clock x${liveMeta.time_scale}` : ''}. Checking for replies every 15 seconds.</p>}
-            {liveMeta?.last_error && <p role="alert" style={{ margin: '8px 0 0' }}><b>Problem:</b> {liveMeta.last_error}</p>}
-          </fieldset>
+          )}
+          <div className="drop-actions">
+            {!practice && liveInfo?.configured && !liveInfo.gmail && <a className="btn primary" href="/api/auth/login">Connect Gmail</a>}
+            {(practice || liveInfo?.gmail) && (
+              <button className="btn primary" onClick={() => inputRef.current?.click()} disabled={busy}>
+                {busy ? 'Working…' : practice ? (file ? 'Upload another roster' : 'Choose roster file') : 'Upload roster and email creators'}
+              </button>
+            )}
+            {practice && <button className="btn" id="demo-button" onClick={loadDemo} disabled={busy}>Try it with demo data</button>}
+          </div>
+          {!practice && liveInfo?.gmail && <p className="drop-sub"><a href="/api/auth/login">Reconnect Gmail</a></p>}
+        </div>
+        <div className="options">
+          <label className={`practice ${practice ? 'on' : ''}`}>
+            <input type="checkbox" checked={practice} onChange={(e) => togglePractice(e.target.checked)} />
+            <span><b>Practice run (no emails sent)</b>Simulates the whole negotiation inside the app, for trying the rules out.</span>
+          </label>
+          {practice && (
+            <fieldset>
+              <legend>How should the practice run go?</legend>
+              <label className={mode === 'auto' ? 'on' : ''}>
+                <input type="radio" name="mode" checked={mode === 'auto'} onChange={() => setMode('auto')} />
+                <span><b>Full run</b>Runs the whole two-hour window at once, using any replies in the sheet, and shows the summary.</span>
+              </label>
+              <label className={mode === 'interactive' ? 'on' : ''}>
+                <input type="radio" name="mode" checked={mode === 'interactive'} onChange={() => setMode('interactive')} />
+                <span><b>Step through</b>Type creator replies yourself and move the clock forward hour by hour.</span>
+              </label>
+            </fieldset>
+          )}
+          <a className="template" href="/api/template">Download the roster template</a>
+          {practice && file && <button className="btn ghost" disabled={busy} onClick={() => start(file)}>Run this file again</button>}
+          {!practice && liveMeta && <p>Live run: T+{liveMeta.elapsed_hours.toFixed(2)}h of 2h · {liveMeta.sent_count} email{liveMeta.sent_count === 1 ? '' : 's'} sent{liveMeta.time_scale !== 1 ? ` · clock x${liveMeta.time_scale}` : ''}. Checking for replies automatically.</p>}
+          {!practice && liveMeta?.last_error && <p role="alert"><b>Problem:</b> {liveMeta.last_error}</p>}
         </div>
       </section>
       {liveNote && <div className="banner demo" role="status">{liveNote}</div>}
