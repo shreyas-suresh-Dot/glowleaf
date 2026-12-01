@@ -1,5 +1,5 @@
 'use client';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 type Issue = { sheet: string; row: number | null; field: string; message: string };
 type Email = { id: string; at: number; from: string; to: string; subject: string; body: string; invite_id: string | null; kind: string; direction: 'in' | 'out' };
@@ -26,6 +26,54 @@ export default function Home() {
   const [drag, setDrag] = useState(false);
   const [demo, setDemo] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const liveInputRef = useRef<HTMLInputElement>(null);
+  const [liveInfo, setLiveInfo] = useState<{ configured: boolean; gmail: string | null } | null>(null);
+  const [liveId, setLiveId] = useState<string | null>(null);
+  const [liveNote, setLiveNote] = useState<string | null>(null);
+  const [liveMeta, setLiveMeta] = useState<{ elapsed_hours: number; sent_count: number; last_error: string | null; time_scale: number } | null>(null);
+
+  useEffect(() => {
+    fetch('/api/live/status', { cache: 'no-store' }).then((r) => r.json()).then(setLiveInfo).catch(() => setLiveInfo(null));
+    const g = new URLSearchParams(window.location.search).get('gmail');
+    if (g) {
+      const msg: Record<string, string> = { connected: 'Gmail connected.', denied: 'Gmail sign-in was cancelled.', badstate: 'Sign-in could not be verified. Try again.', norefresh: 'Google did not return a long-lived login. Remove Glowleaf at myaccount.google.com/permissions and connect again.', failed: 'Gmail sign-in failed. Try again.' };
+      setLiveNote(msg[g] || null);
+      window.history.replaceState({}, '', '/');
+    }
+    const saved = window.localStorage.getItem('glowleaf_live_id');
+    if (saved) setLiveId(saved);
+  }, []);
+
+  useEffect(() => {
+    if (!liveId) return;
+    let stop = false;
+    const poll = async () => {
+      try {
+        const res = await fetch(`/api/live/status?id=${liveId}`, { cache: 'no-store' });
+        const data = await res.json();
+        if (stop) return;
+        if (data.live) { setResult(data); setLiveMeta(data.live); if (data.stage === 'complete') { stop = true; window.clearInterval(t); } }
+        else if (data.error) setLiveNote(data.error);
+      } catch { /* try again on the next tick */ }
+    };
+    const t = window.setInterval(poll, 15000);
+    poll();
+    return () => { stop = true; window.clearInterval(t); };
+  }, [liveId]);
+
+  async function startLive(f: File | null) {
+    if (!f) return;
+    setBusy(true); setNetError(null); setLiveNote(null); setResult(null); setLiveMeta(null);
+    try {
+      const fd = new FormData(); fd.append('file', f, f.name);
+      const res = await fetch('/api/live/start', { method: 'POST', body: fd });
+      const data = await res.json();
+      if (data.live) { setResult(data); setLiveMeta(data.live); setLiveId(data.live.id); window.localStorage.setItem('glowleaf_live_id', data.live.id); }
+      else if (data.stage === 'rejected') { setResult(data); setLiveId(null); window.localStorage.removeItem('glowleaf_live_id'); setLiveNote('The roster has problems. The manager has been emailed what is wrong, and nothing went to creators.'); }
+      else setLiveNote(data.error || 'Could not start the live run.');
+    } catch { setNetError('The server could not be reached. Try again.'); }
+    finally { setBusy(false); }
+  }
 
   async function run(f: File, m: 'auto' | 'interactive', c: number, r: Replies) {
     setBusy(true); setNetError(null);
@@ -141,6 +189,31 @@ export default function Home() {
           {file && <button className="btn ghost" disabled={busy} onClick={() => start(file)}>Run this file again</button>}
         </div>
       </section>
+
+      <section className="upload" id="live-email">
+        <div className="options">
+          <fieldset>
+            <legend>Send real emails</legend>
+            <p style={{ margin: '0 0 10px' }}>
+              {!liveInfo ? 'Checking…' : !liveInfo.configured ? 'Live email is not set up on this server yet (Google and database keys missing). The simulated run above still works.'
+                : liveInfo.gmail ? <>Emails go out from <b>{liveInfo.gmail}</b>. Creator replies are read from that inbox and answered automatically.</>
+                : 'Connect the Gmail account that will send invitations and receive creator replies.'}
+            </p>
+            <div className="drop-actions">
+              {liveInfo?.configured && <a className="btn" href="/api/auth/login">{liveInfo.gmail ? 'Reconnect Gmail' : 'Connect Gmail'}</a>}
+              {liveInfo?.gmail && (
+                <>
+                  <input ref={liveInputRef} type="file" accept=".xlsx" className="sr" onChange={(e) => { startLive(e.target.files?.[0] || null); e.target.value = ''; }} />
+                  <button className="btn primary" disabled={busy} onClick={() => liveInputRef.current?.click()}>{busy ? 'Sending…' : 'Upload roster and email creators'}</button>
+                </>
+              )}
+            </div>
+            {liveMeta && <p style={{ margin: '10px 0 0' }}>Live run: T+{liveMeta.elapsed_hours.toFixed(2)}h of 2h · {liveMeta.sent_count} email{liveMeta.sent_count === 1 ? '' : 's'} sent{liveMeta.time_scale !== 1 ? ` · clock x${liveMeta.time_scale}` : ''}. Checking for replies every 15 seconds.</p>}
+            {liveMeta?.last_error && <p role="alert" style={{ margin: '8px 0 0' }}><b>Problem:</b> {liveMeta.last_error}</p>}
+          </fieldset>
+        </div>
+      </section>
+      {liveNote && <div className="banner demo" role="status">{liveNote}</div>}
 
       {netError && <div className="banner bad" role="alert">{netError}</div>}
 

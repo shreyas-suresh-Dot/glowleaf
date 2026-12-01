@@ -4,6 +4,13 @@ import type { Creator, Email, Invitation, ParsedRoster, RunResult, SheetReply, S
 import { classifyReply, classifierMode } from './classify.ts';
 
 export const BRAND_FROM = 'partnerships@glowleaf.in';
+// First name for the greeting, skipping titles such as "Dr." or "Ms." ("Dr. Riya Kapoor" -> "Riya").
+const TITLES = new Set(['dr', 'mr', 'mrs', 'ms', 'miss', 'mx', 'prof', 'professor', 'shri', 'smt', 'sri', 'er', 'ca', 'cs']);
+export function greetingName(full: string): string {
+  const parts = full.trim().split(/\s+/);
+  const real = parts.filter((p) => !TITLES.has(p.replace(/\./g, '').toLowerCase()));
+  return (real[0] || parts[0] || 'there');
+}
 const inr = (n: number) => '₹' + Math.round(n).toLocaleString('en-IN');
 
 // Simulated clock (hours after upload): 0 = upload, 1 = reminder round, 2 = two-hour window closes.
@@ -34,7 +41,7 @@ async function runThread(c: Creator, inv: Invitation, replies: ReplyInput[], clo
   const emails: Email[] = [];
   const log: string[] = [];
   const toCreator = (at: number, kind: Email['kind'], subject: string, body: string) =>
-    emails.push(mkEmail({ at, from: BRAND_FROM, to: c.email, subject: `${tag} ${subject}`, body: `Hi ${c.name.split(' ')[0]},\n\n${body}${sign()}`, invite_id: id, kind, direction: 'out' }));
+    emails.push(mkEmail({ at, from: BRAND_FROM, to: c.email, subject: `${tag} ${subject}`, body: `Hi ${greetingName(c.name)},\n\n${body}${sign()}`, invite_id: id, kind, direction: 'out' }));
 
   let offer = c.standard_fee;
   let countered = false;     // used our single counter at the maximum
