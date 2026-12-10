@@ -56,11 +56,12 @@ function decorate(row: Row, result: RunResult, elapsed: number, gmail: string | 
   return { ...result, live: { id: row.id, status: row.status, elapsed_hours: elapsed, sent_count: row.sent.length, last_error: err, gmail, time_scale: timeScale() } };
 }
 
-export async function startLive(buf: Buffer, filename: string): Promise<LiveResult | RunResult> {
+export async function startLive(buf: Buffer, filename: string, partial = false): Promise<LiveResult | RunResult> {
   const auth = await getAuth();
   if (!auth) throw new Error('Gmail is not connected. Click "Connect Gmail" first.');
   const roster = await parseRoster(buf, filename);
-  if (!roster.ok) {
+  if (!roster.ok && partial && roster.invitations.length > 0) roster.partial = true; // valid rows go ahead; the manager gets the problem list
+  if (!roster.ok && !roster.partial) {
     // Bad file: tell the managers what is wrong; nothing goes to creators.
     const result = await runCampaign(roster, { clock: 0 });
     for (const e of result.manager_emails) {

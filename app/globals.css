@@ -173,3 +173,7 @@ table.checks tr.badrow td { background: color-mix(in srgb, var(--declined) 6%, t
 .allgood { color: var(--confirmed); font-weight: 600; margin: -8px 0 16px; }
 .err-group .probs { display: block; padding-left: 18px; }
 .err-group .probs li { background: none; padding: 1px 0; border-radius: 0; list-style: disc; }
+
+.rejected.partial { background: var(--warn-bg); border-left-color: var(--escalated); }
+.rejected.partial h2 { color: var(--escalated); }
+.practice b { display: block; }

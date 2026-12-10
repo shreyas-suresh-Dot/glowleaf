@@ -5,7 +5,7 @@ type Issue = { sheet: string; row: number | null; field: string; message: string
 type Email = { id: string; at: number; from: string; to: string; subject: string; body: string; invite_id: string | null; kind: string; direction: 'in' | 'out' };
 type Thread = { invite_id: string; creator_id: string; creator_name: string; creator_email: string; campaign: string; status: string; final_fee: number | null; reason: string; standard_fee: number; max_fee: number; current_offer: number; emails: Email[]; log: string[] };
 type RowCheck = { sheet: string; row: number; label: string; ok: boolean; problems: string[] };
-type Result = { ok: boolean; stage: 'rejected' | 'in_progress' | 'complete'; clock: number; errors: Issue[]; warnings: Issue[]; row_checks?: RowCheck[]; threads: Thread[]; manager_emails: Email[]; outbox: Email[]; summary_text: string | null; counts: Record<string, number>; creator_emails_sent: number; classifier: string };
+type Result = { ok: boolean; stage: 'rejected' | 'in_progress' | 'complete'; clock: number; errors: Issue[]; warnings: Issue[]; row_checks?: RowCheck[]; partial?: boolean; threads: Thread[]; manager_emails: Email[]; outbox: Email[]; summary_text: string | null; counts: Record<string, number>; creator_emails_sent: number; classifier: string };
 type Replies = Record<string, { text: string; at: number }[]>;
 
 const STATUS_LABEL: Record<string, string> = { CONFIRMED: 'Confirmed', DECLINED: 'Declined', NO_RESPONSE: 'No response', ESCALATED: 'Escalated', AWAITING_REPLY: 'Awaiting reply' };
@@ -26,6 +26,7 @@ export default function Home() {
   const [drag, setDrag] = useState(false);
   const [demo, setDemo] = useState(false);
   const [practice, setPractice] = useState(false);
+  const [sendValid, setSendValid] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const liveInputRef = useRef<HTMLInputElement>(null);
   const [liveInfo, setLiveInfo] = useState<{ configured: boolean; gmail: string | null } | null>(null);
@@ -67,6 +68,7 @@ export default function Home() {
     setBusy(true); setNetError(null); setLiveNote(null); setResult(null); setLiveMeta(null);
     try {
       const fd = new FormData(); fd.append('file', f, f.name);
+      if (sendValid) fd.append('partial', '1');
       const res = await fetch('/api/live/start', { method: 'POST', body: fd });
       const data = await res.json();
       if (data.live) { setResult(data); setLiveMeta(data.live); setLiveId(data.live.id); window.localStorage.setItem('glowleaf_live_id', data.live.id); }
@@ -84,6 +86,7 @@ export default function Home() {
       fd.append('mode', m);
       fd.append('clock', String(m === 'auto' ? 2 : c));
       fd.append('replies', JSON.stringify(r));
+      if (sendValid) fd.append('partial', '1');
       const res = await fetch('/api/run', { method: 'POST', body: fd });
       const data = await res.json();
       setResult(data);
@@ -218,6 +221,10 @@ export default function Home() {
               </label>
             </fieldset>
           )}
+          <label className={`practice ${sendValid ? 'on' : ''}`}>
+            <input type="checkbox" id="send-valid" checked={sendValid} onChange={(e) => setSendValid(e.target.checked)} />
+            <span><b>Send to valid rows anyway</b>Off by default: any mistake in the file stops every email. When on, correct invitations go out and the manager still gets the full list of problems.</span>
+          </label>
           <a className="template" href="/api/template">Download the roster template</a>
           {practice && file && <button className="btn ghost" disabled={busy} onClick={() => start(file)}>Run this file again</button>}
           {!practice && liveMeta && <p>Live run: T+{liveMeta.elapsed_hours.toFixed(2)}h of 2h · {liveMeta.sent_count} email{liveMeta.sent_count === 1 ? '' : 's'} sent{liveMeta.time_scale !== 1 ? ` · clock x${liveMeta.time_scale}` : ''}. Checking for replies automatically.</p>}
@@ -234,10 +241,12 @@ export default function Home() {
         </div>
       )}
 
-      {result && !result.ok && (
-        <section className="rejected" role="alert" id="validation-errors">
-          <h2>This roster can’t be sent</h2>
-          <p className="lead">{result.errors.length} problem{result.errors.length === 1 ? '' : 's'} found. <b>No emails went to any creator.</b> Fix these in the Excel file and upload it again.</p>
+      {result && (!result.ok || result.partial) && (
+        <section className={result.partial ? 'rejected partial' : 'rejected'} role="alert" id="validation-errors">
+          <h2>{result.partial ? 'Some rows have problems' : 'This roster can’t be sent'}</h2>
+          {result.partial
+            ? <p className="lead">{result.errors.length} problem{result.errors.length === 1 ? '' : 's'} found. <b>Only the {threads.length} valid invitation{threads.length === 1 ? '' : 's'} went out</b>; rows with problems were not sent. The manager has the full list below.</p>
+            : <p className="lead">{result.errors.length} problem{result.errors.length === 1 ? '' : 's'} found. <b>No emails went to any creator.</b> Fix these in the Excel file and upload it again.</p>}
           {fileIssues.length > 0 && (
             <div className="err-group">
               <h3>File problems</h3>
@@ -280,7 +289,7 @@ export default function Home() {
             <div className="status-head">
               <h2>{result.stage === 'complete' ? 'Every invitation is accounted for' : 'Outreach in progress'}</h2>
               <p>{threads.length} invitation{threads.length === 1 ? '' : 's'}, {result.creator_emails_sent} email{result.creator_emails_sent === 1 ? '' : 's'} sent to creators, clock at {clockLabel(result.clock)}</p>
-              {checks.length > 0 && <p className="allgood" id="file-check">✓ File check passed: all {checks.length} rows are correct.</p>}
+              {checks.length > 0 && !result.partial && <p className="allgood" id="file-check">✓ File check passed: all {checks.length} rows are correct.</p>}
             </div>
             <div className="strip" role="img" aria-label={ORDER.filter((s) => result.counts[s]).map((s) => `${result.counts[s]} ${STATUS_LABEL[s]}`).join(', ')}>
               {[...threads].sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status)).map((t) => (

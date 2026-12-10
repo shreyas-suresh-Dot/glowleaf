@@ -34,6 +34,7 @@ export async function POST(req: Request) {
     let mode = 'auto';
     let clockRaw: string | null = null;
     let replies: Record<string, { text: string; at: number }[]> = {};
+    let partial = false;
 
     if (ct.includes('multipart/form-data')) {
       const form = await req.formData();
@@ -47,6 +48,7 @@ export async function POST(req: Request) {
         }
       }
       mode = String(form.get('mode') || 'auto');
+      partial = /^(1|true|on|yes)$/i.test(String(form.get('partial') || ''));
       clockRaw = form.get('clock') ? String(form.get('clock')) : null;
       const r = form.get('replies');
       if (r) {
@@ -63,7 +65,7 @@ export async function POST(req: Request) {
     const roster = await parseRoster(buf, filename);
     let clock = mode === 'interactive' ? 0 : WINDOW_CLOSES_AT;
     if (clockRaw !== null && clockRaw !== '' && !isNaN(Number(clockRaw))) clock = Number(clockRaw);
-    const result = await runCampaign(roster, { clock, replies });
+    const result = await runCampaign(roster, { clock, replies, partial });
     return NextResponse.json(result, { status: 200 });
   } catch (e: any) {
     return reject('Something went wrong while processing the file: ' + (e?.message || 'unknown error'), 500);

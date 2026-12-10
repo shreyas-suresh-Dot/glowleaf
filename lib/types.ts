@@ -16,6 +16,7 @@ export type RowCheck = { sheet: string; row: number; label: string; ok: boolean;
 
 export type ParsedRoster = {
   ok: boolean; errors: Issue[]; warnings: Issue[]; rowChecks: RowCheck[];
+  partial?: boolean; // set when the run goes ahead for the valid rows only
   creators: Creator[]; invitations: Invitation[]; managerEmails: string[];
 };
 
@@ -68,6 +69,7 @@ export type RunResult = {
   errors: Issue[];
   warnings: Issue[];
   row_checks: RowCheck[];
+  partial?: boolean;
   threads: ThreadResult[];
   manager_emails: Email[];
   outbox: Email[];

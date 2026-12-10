@@ -162,19 +162,25 @@ export function summaryLine(t: ThreadResult): string {
   return `${t.invite_id} | ${t.status} | ${t.status === 'CONFIRMED' && t.final_fee !== null ? t.final_fee : '-'}`;
 }
 
-export function errorReport(roster: ParsedRoster): string {
+export function errorReport(roster: ParsedRoster, partial = false): string {
   const lines = roster.errors.map((e) => `- ${e.sheet}${e.row ? ` (row ${e.row})` : ''}: ${e.message}`);
   const okRows = roster.rowChecks.filter((r) => r.ok).map((r) => `- ${r.sheet} (row ${r.row}): ${r.label}`);
-  return `The roster upload could not be processed, so no emails were sent to any creator.\n\n` +
+  const intro = partial
+    ? `The roster has problems. The "Send to valid rows anyway" option was switched on, so the ${roster.invitations.length} valid invitation${roster.invitations.length === 1 ? '' : 's'} went ahead and invitations with problems were NOT sent.\n\n`
+    : `The roster upload could not be processed, so no emails were sent to any creator.\n\n`;
+  return intro +
     `Problems found (${roster.errors.length}):\n${lines.join('\n')}\n\n` +
     (okRows.length ? `Rows with no problems (${okRows.length}):\n${okRows.join('\n')}\n\n` : '') +
-    `Please fix these in the Excel file and upload it again.`;
+    (partial ? `Fix the rows with problems and upload them again to invite those creators.` : `Please fix these in the Excel file and upload it again.`);
 }
 
-export async function runCampaign(roster: ParsedRoster, opts: { clock: number; replies?: Record<string, ReplyInput[]> }): Promise<RunResult> {
+export async function runCampaign(roster: ParsedRoster, opts: { clock: number; replies?: Record<string, ReplyInput[]>; partial?: boolean }): Promise<RunResult> {
   seq = 0;
   const clock = Math.max(0, Math.min(WINDOW_CLOSES_AT, opts.clock));
-  if (!roster.ok) {
+  // Default (the brief): any problem in the file blocks every creator email.
+  // Opt-in: go ahead with the valid invitations only, and still report every problem to the manager.
+  const partial = !roster.ok && !!(opts.partial || roster.partial) && roster.invitations.length > 0;
+  if (!roster.ok && !partial) {
     const body = errorReport(roster);
     const manager_emails = (roster.managerEmails.length ? roster.managerEmails : []).map((to) =>
       mkEmail({ at: 0, from: BRAND_FROM, to, subject: `Roster upload rejected: ${roster.errors.length} problem${roster.errors.length === 1 ? '' : 's'} found, nothing sent`, body, invite_id: null, kind: 'upload_error', direction: 'out' }));
@@ -189,6 +195,12 @@ export async function runCampaign(roster: ParsedRoster, opts: { clock: number; r
   }));
 
   const manager_emails: Email[] = [];
+  if (partial) {
+    const bad = roster.errors.length;
+    for (const to of roster.managerEmails) {
+      manager_emails.push(mkEmail({ at: 0, from: BRAND_FROM, to, subject: `Roster upload: ${bad} problem${bad === 1 ? '' : 's'} found, ${roster.invitations.length} valid invitation${roster.invitations.length === 1 ? '' : 's'} sent`, body: errorReport(roster, true), invite_id: null, kind: 'upload_error', direction: 'out' }));
+    }
+  }
   for (const t of threads) {
     if (t.status !== 'ESCALATED') continue;
     const inv = roster.invitations.find((i) => i.invite_id === t.invite_id)!;
@@ -215,7 +227,7 @@ export async function runCampaign(roster: ParsedRoster, opts: { clock: number; r
   threads.forEach((t) => { counts[t.status] += 1; });
   const outbox = [...threads.flatMap((t) => t.emails.filter((e) => e.direction === 'out')), ...manager_emails].sort((a, b) => a.at - b.at);
   return {
-    ok: true, stage: complete ? 'complete' : 'in_progress', clock, errors: [], warnings: roster.warnings, row_checks: roster.rowChecks, threads, manager_emails, outbox,
+    ok: true, stage: complete ? 'complete' : 'in_progress', clock, errors: roster.errors, warnings: roster.warnings, row_checks: roster.rowChecks, partial, threads, manager_emails, outbox,
     summary_text, counts, creator_emails_sent: threads.reduce((n, t) => n + t.emails.filter((e) => e.direction === 'out').length, 0), classifier: classifierMode(),
   };
 }
