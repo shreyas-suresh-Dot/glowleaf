@@ -221,9 +221,9 @@ export default function Home() {
               </label>
             </fieldset>
           )}
-          <label className={`practice ${sendValid ? 'on' : ''}`}>
+          <label className={`send-valid ${sendValid ? 'on' : ''}`}>
             <input type="checkbox" id="send-valid" checked={sendValid} onChange={(e) => setSendValid(e.target.checked)} />
-            <span><b>Send to valid rows anyway</b>Off by default: any mistake in the file stops every email. When on, correct invitations go out and the manager still gets the full list of problems.</span>
+            <span><b>Send to valid rows anyway <em className="tag-new">New</em></b>Off by default: any mistake in the file stops every email. When on, correct invitations go out and the manager still gets the full list of problems.</span>
           </label>
           <a className="template" href="/api/template">Download the roster template</a>
           {practice && file && <button className="btn ghost" disabled={busy} onClick={() => start(file)}>Run this file again</button>}

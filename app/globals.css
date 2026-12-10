@@ -177,3 +177,16 @@ table.checks tr.badrow td { background: color-mix(in srgb, var(--declined) 6%, t
 .rejected.partial { background: var(--warn-bg); border-left-color: var(--escalated); }
 .rejected.partial h2 { color: var(--escalated); }
 .practice b { display: block; }
+
+.send-valid { display: flex; gap: 10px; align-items: flex-start; padding: 14px 16px; border: 2px solid var(--escalated); border-radius: 12px; background: var(--warn-bg); cursor: pointer; }
+.send-valid input { margin-top: 4px; width: 18px; height: 18px; accent-color: var(--escalated); flex: none; }
+.send-valid span { color: var(--muted); font-size: .94rem; }
+.send-valid b { display: flex; align-items: center; gap: 8px; color: var(--ink); font-size: 1.02rem; margin-bottom: 2px; }
+.send-valid.on { background: color-mix(in srgb, var(--escalated) 22%, var(--surface)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--escalated) 30%, transparent); }
+.tag-new { font-style: normal; font-size: .72rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--escalated); color: #fff; }
+@media (prefers-color-scheme: dark) { .tag-new { color: #0f1712; } }
+.practice { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); cursor: pointer; }
+.practice input { margin-top: 4px; width: 16px; height: 16px; accent-color: var(--leaf); flex: none; }
+.practice span { color: var(--muted); font-size: .94rem; }
+.practice b { color: var(--ink); font-size: 1rem; }
+.practice.on { border-color: var(--leaf); box-shadow: inset 0 0 0 1px var(--leaf); }
